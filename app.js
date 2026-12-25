@@ -228,13 +228,37 @@
     stopAudio();
     const f = mediaMap[track];
     if (f) {
-      const a = new Audio(f.url);
-      currentAudio = a;
-      a.play().catch(function () { if (fallbackText) speak(fallbackText); });
+      let fellBack = false;
+      const start = function (url, isFallback) {
+        let failed = false;
+        const a = new Audio(url);
+        currentAudio = a;
+        const fail = function () {
+          if (failed) return;
+          failed = true;
+          if (!isFallback && f.fallbackUrl && !fellBack) {
+            fellBack = true;
+            start(f.fallbackUrl, true);
+          } else if (fallbackText) {
+            speak(fallbackText);
+          }
+        };
+        a.addEventListener('error', fail, { once: true });
+        a.play().catch(fail);
+      };
+      start(f.url, !f.fallbackUrl);
       return true;
     }
     if (fallbackText) speak(fallbackText);
     return false;
+  }
+  function videoTag(f) {
+    const urls = [];
+    if (f && f.url) urls.push(f.url);
+    if (f && f.fallbackUrl) urls.push(f.fallbackUrl);
+    return '<video controls playsinline preload="metadata">' + urls.map(function (u) {
+      return '<source src="' + esc(u) + '" type="video/mp4">';
+    }).join('') + '</video>';
   }
   async function loadMedia() {
     if (STATIC_MODE) {
@@ -385,8 +409,8 @@
   function renderWarmup() {
     const m = DATA.meta;
     const videoHtml = videoFile
-      ? '<video controls playsinline preload="metadata" src="' + esc(videoFile.url) + '"></video>'
-      : '<div class="video-placeholder"><span class="big">🎬</span><p><b>Big Question 3 视频</b></p><p>原版视频暂不可用。请确认百度网盘授权（<code>~/.bypy/bypy.json</code>）正常，或把视频放进项目的 <code>media</code> 文件夹后刷新。</p><p class="small-text">在线播放由本机服务器代理百度网盘直链，不会把视频下载到电脑上。</p></div>';
+      ? videoTag(videoFile)
+      : '<div class="video-placeholder"><span class="big">🎬</span><p><b>Big Question 3 视频</b></p><p>原版视频暂不可用。请稍后刷新页面重试。</p></div>';
     const allWords = DATA.vocab.map(function (v) { return v.word; }).join(', ');
     return sectionHead(1, 'Get Ready', '热身词汇 · 看图片、听发音、猜词义', 'warmup') +
       '<div class="panel"><div class="bq-head"><span class="bq-pill">BIG QUESTION ' + m.bigQuestionNo + '</span><h2 class="bq-title">' + esc(m.bigQuestion) + '</h2></div>' +
@@ -658,7 +682,7 @@
 
       '<div class="panel"><h3 class="panel-title">🎬 Grammar Video <span class="tag">Past Continuous and Simple Past</span></h3>' +
       (grammarVideo
-        ? '<div class="video-wrap grammar-video"><video controls playsinline preload="metadata" src="' + esc(grammarVideo.url) + '"></video></div>' +
+        ? '<div class="video-wrap grammar-video">' + videoTag(grammarVideo) + '</div>' +
           '<p class="small-text muted" style="margin-top:8px">' + (STATIC_MODE ? '原版语法视频（在线播放）。' : '原版语法视频来自百度网盘，在线播放，不占本地空间。') + '</p>'
         : '<div class="notice">' + (STATIC_MODE ? '原版语法视频暂不可用：请确认 media/od3 文件夹已随站点一起上传。' : '原版语法视频暂不可用。请确认百度网盘授权（<code>~/.bypy/bypy.json</code>）正常后刷新页面。') + '</div>') +
       '</div>' +
